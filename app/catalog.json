@@ -1,0 +1,36 @@
+{
+  "venues": [
+    {
+      "name": "Cozy Lounge",
+      "cost": 3000,
+      "capacity": 20
+    },
+    {
+      "name": "Standard Party Hall",
+      "cost": 5000,
+      "capacity": 60
+    },
+    {
+      "name": "Grand Ballroom",
+      "cost": 8500,
+      "capacity": 150
+    }
+  ],
+  "catering": [
+    {
+      "name": "Basic Buffet Package",
+      "cost_per_person": 30,
+      "min_total_cost": 1500
+    },
+    {
+      "name": "Premium Buffet Package",
+      "cost_per_person": 50,
+      "min_total_cost": 2500
+    },
+    {
+      "name": "Luxury Multi-Cuisine Feast",
+      "cost_per_person": 90,
+      "min_total_cost": 4500
+    }
+  ]
+}
