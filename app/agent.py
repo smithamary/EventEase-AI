@@ -394,7 +394,8 @@ async def approval_node(ctx: Context, node_input: RecommendationPlan):
                 ctx.state["recommendation_plan"] = None
                 ctx.state["budget_breakdown"] = None
                 ctx.state["approve_budget_overrun"] = False
-                ctx.state["replan_count"] = 0
+                ctx.state["replan_count"] = replan_count + 1
+
                 
                 yield Event(
                     output={
@@ -545,6 +546,8 @@ async def approval_node(ctx: Context, node_input: RecommendationPlan):
 
         if approve_id in ctx.resume_inputs:
             approved = ctx.resume_inputs[approve_id]
+            print("[DEBUG] approve_id:", approve_id, "approved:", approved, "type:", type(approved))
+
             if isinstance(approved, dict):
                 if isinstance(approved.get("approved"), bool):
                     val = approved.get("approved")
