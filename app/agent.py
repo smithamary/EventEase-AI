@@ -183,12 +183,17 @@ def prepare_input(ctx: Context, node_input: EventDetails) -> EventDetails:
         else prev_details_dict.get("category", "party")
     )
 
-    merged_avoid_catering = node_input.avoid_catering or prev_details_dict.get(
+    raw_prompt = ctx.state.get("last_raw_prompt", "").lower()
+    avoid_catering_raw = any(w in raw_prompt for w in ["avoid catering", "no catering", "exclude catering", "without catering", "skip catering"])
+    avoid_decor_raw = any(w in raw_prompt for w in ["avoid decor", "no decor", "exclude decor", "without decor", "skip decor"])
+
+    merged_avoid_catering = node_input.avoid_catering or avoid_catering_raw or prev_details_dict.get(
         "avoid_catering", False
     )
-    merged_avoid_decor = node_input.avoid_decor or prev_details_dict.get(
+    merged_avoid_decor = node_input.avoid_decor or avoid_decor_raw or prev_details_dict.get(
         "avoid_decor", False
     )
+
 
     merged_details = EventDetails(
         category=merged_category,
