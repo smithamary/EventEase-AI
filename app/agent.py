@@ -402,7 +402,7 @@ async def approval_node(ctx: Context, node_input: RecommendationPlan):
                 )
                 return
 
-        # 2. Replan response
+        """# 2. Replan response
         if replan_id in ctx.resume_inputs:
             user_response = ctx.resume_inputs[replan_id]
             user_query = str(user_response.get("query", "") if isinstance(user_response, dict) else user_response)
@@ -412,7 +412,20 @@ async def approval_node(ctx: Context, node_input: RecommendationPlan):
                     output={"status": "Failed", "error": "Planning aborted by user."},
                     route="success"
                 )
-                return
+                return"""
+                
+        # 2. Replan response
+        if replan_id in ctx.resume_inputs:
+            user_response = ctx.resume_inputs[replan_id]
+            user_query = str(user_response.get("query", "") if isinstance(user_response, dict) else user_response)
+            
+            # REMOVED "no" from this list so it doesn't accidentally abort normal replan selections
+            if user_query.lower() in ["exit", "quit", "abort", "cancel"]:
+                yield Event(
+                    output={"status": "Failed", "error": "Planning aborted by user."},
+                    route="success"
+                )
+                return 
                 
             yield Event(
                 output=types.Content(parts=[types.Part.from_text(text=user_query)]),
@@ -535,7 +548,7 @@ def finalize_node(ctx: Context, node_input: dict) -> Event:
     )
     yield Event(output=node_input)
 
-
+"""
 # ==============================================================================
 # Graph Definition & Orchestration
 # ==============================================================================
@@ -571,7 +584,43 @@ root_agent = Workflow(
         Edge(from_node=what_if_planning_node, to_node=finalize_node),
     ],
 )
+"""
+# ==============================================================================
+# Graph Definition & Orchestration
+# ==============================================================================
 
+root_agent = Workflow(
+    name="EventPlannerWorkflow",
+    edges=[
+        Edge(from_node=START, to_node=extract_raw_input),
+        Edge(from_node=extract_raw_input, to_node=analyst_agent),
+        Edge(from_node=analyst_agent, to_node=prepare_input),
+        Edge(from_node=prepare_input, to_node=check_what_if_node),
+
+        
+        # Standard planning route
+        Edge(from_node=check_what_if_node, to_node=budget_optimization_node, route="standard"),
+        Edge(from_node=budget_optimization_node, to_node=venue_node),
+        Edge(from_node=budget_optimization_node, to_node=catering_node),
+        Edge(from_node=budget_optimization_node, to_node=decor_node),
+        
+        Edge(from_node=venue_node, to_node=join_node),
+        Edge(from_node=catering_node, to_node=join_node),
+        Edge(from_node=decor_node, to_node=join_node),
+        
+        Edge(from_node=join_node, to_node=reviewer_node),
+        Edge(from_node=reviewer_node, to_node=budget_optimization_node, route="retry"),
+        Edge(from_node=reviewer_node, to_node=approval_node, route="approve"),
+        
+        # HITL replan routes — FIXED: Route to extract_raw_input to capture new context
+        Edge(from_node=approval_node, to_node=extract_raw_input, route="replan"),
+        Edge(from_node=approval_node, to_node=finalize_node, route="success"),
+        
+        # What-if planning route
+        Edge(from_node=check_what_if_node, to_node=what_if_planning_node, route="what_if"),
+        Edge(from_node=what_if_planning_node, to_node=finalize_node),
+    ],
+)
 app = App(
     root_agent=root_agent,
     name="app",
