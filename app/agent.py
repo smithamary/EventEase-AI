@@ -559,7 +559,19 @@ async def approval_node(ctx: Context, node_input: RecommendationPlan):
                         val = approved.get(approve_id)
             else:
                 val = approved
-            approved_val = str(val).lower() in ["yes", "true", "y", "approve", "confirm"] if not isinstance(val, bool) else val
+            if not isinstance(val, bool):
+                val_str = str(val).lower().strip()
+                import string
+                val_str = val_str.translate(str.maketrans("", "", string.punctuation))
+                words = val_str.split()
+                negatives = {"no", "not", "dont", "reject", "rejected", "cancel", "abort", "incorrect"}
+                positives = {"yes", "true", "y", "approve", "approved", "confirm", "confirmed", "ok", "good", "fine", "proceed", "correct", "sure"}
+                has_negative = any(w in negatives for w in words)
+                has_positive = any(w in positives for w in words)
+                approved_val = False if has_negative else has_positive
+            else:
+                approved_val = val
+
 
 
 
@@ -630,8 +642,10 @@ async def approval_node(ctx: Context, node_input: RecommendationPlan):
     msg += f"* Venue: {node_input.venue.status}\n"
     for v in node_input.vendors:
         msg += f"* {v.vendor_type.capitalize()}: {v.status}\n"
+    msg += "\n(Type 'yes' to approve, or 'no' to reject):"
         
     yield RequestInput(interrupt_id=approve_id, message=msg)
+
 
 # Node J: Finalize Node (Outputs messages for the UI)
 @node
