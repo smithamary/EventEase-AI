@@ -546,7 +546,7 @@ async def approval_node(ctx: Context, node_input: RecommendationPlan):
 
         if approve_id in ctx.resume_inputs:
             approved = ctx.resume_inputs[approve_id]
-            print("[DEBUG] approve_id:", approve_id, "approved:", approved, "type:", type(approved))
+
 
             if isinstance(approved, dict):
                 if isinstance(approved.get("approved"), bool):
