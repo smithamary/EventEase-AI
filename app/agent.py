@@ -453,9 +453,17 @@ async def approval_node(ctx: Context, node_input: RecommendationPlan):
                 if choice_idx == 0:
                     ctx.state["details"]["budget"] = int(total_minimum)
                     ctx.state["persisted_details"]["budget"] = int(total_minimum)
+                    updated_details = EventDetails(
+                        category=details.category,
+                        budget=int(total_minimum),
+                        guests=details.guests,
+                        date=details.date,
+                        avoid_catering=details.avoid_catering,
+                        avoid_decor=details.avoid_decor
+                    )
                     yield Event(
-                        output=types.Content(parts=[types.Part.from_text(text=f"Increasing budget to Rs {total_minimum:.0f}")]),
-                        route="replan",
+                        output=updated_details,
+                        route="replan_direct",
                         state={
                             "attempts": 0,
                             "reviewer_feedback": None,
@@ -474,9 +482,17 @@ async def approval_node(ctx: Context, node_input: RecommendationPlan):
                             break
                     ctx.state["details"]["guests"] = reduced_guests
                     ctx.state["persisted_details"]["guests"] = reduced_guests
+                    updated_details = EventDetails(
+                        category=details.category,
+                        budget=details.budget,
+                        guests=reduced_guests,
+                        date=details.date,
+                        avoid_catering=details.avoid_catering,
+                        avoid_decor=details.avoid_decor
+                    )
                     yield Event(
-                        output=types.Content(parts=[types.Part.from_text(text=f"Reducing guests to {reduced_guests}")]),
-                        route="replan",
+                        output=updated_details,
+                        route="replan_direct",
                         state={
                             "attempts": 0,
                             "reviewer_feedback": None,
@@ -486,18 +502,24 @@ async def approval_node(ctx: Context, node_input: RecommendationPlan):
                     )
                     return
                 else:
-                    yield Event(
-                        output=types.Content(parts=[types.Part.from_text(text="Proceeding with budget overrun override")]),
-                        route="replan",
-                        state={
-                            "attempts": 0,
-                            "reviewer_feedback": None,
-                            "unsolvable": False,
-                            "approve_budget_overrun": True,
-                            "replan_count": replan_count + 1,
-                        }
+                    card = (
+                        f"\n====================================================\n"
+                        f"🎉 GREETINGS FROM EVENTEASE! YOUR BOOKING CARD 🎉\n"
+                        f"====================================================\n"
+                        f"📅 Date: {details.date}\n"
+                        f"👥 Guests: {details.guests}\n"
+                        f"🏷️ Category: {details.category.capitalize()}\n"
+                        f"----------------------------------------------------\n"
+                        f"🏢 Venue: {node_input.venue.name if node_input.venue else 'None'}\n"
+                        f"🍽️ Catering: {next((v.name for v in node_input.vendors if v.vendor_type == 'catering'), 'None')}\n"
+                        f"🌸 Decor: {next((v.name for v in node_input.vendors if v.vendor_type == 'decor'), 'None')}\n"
+                        f"====================================================\n"
                     )
+                    ctx.state["booking_card"] = card
+                    prompt = card + "\nYour event is successfully booked and approved! 🥂\nDo you have any other plans? (yes/no):"
+                    yield RequestInput(interrupt_id=other_plans_id, message=prompt)
                     return
+
 
             yield Event(
                 output=types.Content(parts=[types.Part.from_text(text=user_query)]),
@@ -694,7 +716,9 @@ root_agent = Workflow(
         
         # HITL replan routes — FIXED: Route to extract_raw_input to capture new context
         Edge(from_node=approval_node, to_node=extract_raw_input, route="replan"),
+        Edge(from_node=approval_node, to_node=prepare_input, route="replan_direct"),
         Edge(from_node=approval_node, to_node=finalize_node, route="success"),
+
         
         # What-if planning route
         Edge(from_node=check_what_if_node, to_node=what_if_planning_node, route="what_if"),
