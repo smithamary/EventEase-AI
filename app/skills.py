@@ -93,52 +93,22 @@ class BudgetOptimizer:
             venue_ratio, catering_ratio, decor_ratio = 0.40, 0.40, 0.20
 
         # Initial allocation
-        venue_budget = float(int(total * venue_ratio))
-        catering_budget = float(int(total * catering_ratio))
-        decor_budget = float(int(total - venue_budget - catering_budget))
+        venue_budget = int(total * venue_ratio)
+        catering_budget = int(total * catering_ratio)
+        decor_budget = int(total - venue_budget - catering_budget)
 
         # Apply avoid preferences
         if details.avoid_catering:
             venue_budget += catering_budget
-            catering_budget = 0.0
+            catering_budget = 0
         if details.avoid_decor:
             venue_budget += decor_budget
-            decor_budget = 0.0
+            decor_budget = 0
 
         # Feasibility check against catalog
         catalog = load_catalog()
         cheapest_pack = min(catalog["catering"], key=lambda x: x["cost_per_person"])
         cheapest_catering_cost = max(guests * cheapest_pack["cost_per_person"], cheapest_pack["min_total_cost"])
-
-        # Determine minimum required costs dynamically based on capacity and selections
-        min_venue_cost = 3000.0 if guests <= 20 else 5000.0 if guests <= 60 else 8500.0
-        min_catering_cost = 0.0 if details.avoid_catering else cheapest_catering_cost
-        min_decor_cost = 0.0 if details.avoid_decor else 1200.0
-        needed_min = min_venue_cost + min_catering_cost + min_decor_cost
-
-        # Shift budget allocations dynamically to satisfy minimum costs if total budget is sufficient
-        if total >= needed_min:
-            if venue_budget < min_venue_cost:
-                shortage = min_venue_cost - venue_budget
-                if not details.avoid_catering and catering_budget - shortage >= min_catering_cost:
-                    catering_budget -= shortage
-                    venue_budget = min_venue_cost
-                elif not details.avoid_decor and decor_budget - shortage >= min_decor_cost:
-                    decor_budget -= shortage
-                    venue_budget = min_venue_cost
-                else:
-                    venue_budget = min_venue_cost
-                    remainder = total - venue_budget
-                    if not details.avoid_catering and not details.avoid_decor:
-                        cat_ratio_new = catering_ratio / (catering_ratio + decor_ratio)
-                        catering_budget = max(min_catering_cost, remainder * cat_ratio_new)
-                        decor_budget = total - venue_budget - catering_budget
-                    elif not details.avoid_catering:
-                        catering_budget = remainder
-                        decor_budget = 0.0
-                    elif not details.avoid_decor:
-                        decor_budget = remainder
-                        catering_budget = 0.0
 
         venue_min = 5000
         catering_min = 0 if details.avoid_catering else cheapest_catering_cost
