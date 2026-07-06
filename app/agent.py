@@ -390,12 +390,21 @@ async def approval_node(ctx: Context, node_input: RecommendationPlan):
                 ctx.state["persisted_details"] = {}
                 ctx.state["unsolvable"] = False
                 ctx.state["attempts"] = 0
-                ctx.state["replan_count"] = replan_count + 1
+                ctx.state["booking_card"] = None
+                ctx.state["recommendation_plan"] = None
+                ctx.state["budget_breakdown"] = None
+                ctx.state["approve_budget_overrun"] = False
+                ctx.state["replan_count"] = 0
+                
                 yield Event(
-                    output=types.Content(parts=[types.Part.from_text(text="Great! What is the category, budget, or guest count for your next event?")]),
-                    route="replan"
+                    output={
+                        "status": "Success",
+                        "message": "Great! What is the category, budget, or guest count for your next event?",
+                    },
+                    route="success",
                 )
                 return
+
             else:
                 card_text = ctx.state.get("booking_card", "")
                 yield Event(
