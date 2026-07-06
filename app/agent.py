@@ -299,7 +299,7 @@ def reviewer_node(ctx: Context, node_input: dict) -> Event:
     budget_bd = BudgetBreakdown(**ctx.state["budget_breakdown"])
     unsolvable = not budget_bd.is_optimized
     
-    if failures or unsolvable:
+    if (failures or unsolvable) and not approve_overrun:
         if attempts >= 4:
             return Event(output=plan, route="approve")
         else:
@@ -419,14 +419,81 @@ async def approval_node(ctx: Context, node_input: RecommendationPlan):
             user_response = ctx.resume_inputs[replan_id]
             user_query = str(user_response.get("query", "") if isinstance(user_response, dict) else user_response)
             
-            # REMOVED "no" from this list so it doesn't accidentally abort normal replan selections
             if user_query.lower() in ["exit", "quit", "abort", "cancel"]:
                 yield Event(
                     output={"status": "Failed", "error": "Planning aborted by user."},
                     route="success"
                 )
                 return 
+
+            choice = user_query.strip().lower()
+            choice_idx = -1
+            if "1" in choice or "first" in choice or "increase" in choice:
+                choice_idx = 0
+            elif "2" in choice or "second" in choice or "reduce" in choice or "fewer" in choice:
+                choice_idx = 1
+            elif "3" in choice or "third" in choice or "proceed" in choice:
+                choice_idx = 2
+
+            if choice_idx != -1:
+                details_dict = ctx.state.get("details", {})
+                details = EventDetails(**details_dict)
                 
+                catalog = load_catalog()
+                cheapest_pack = min(catalog["catering"], key=lambda x: x["cost_per_person"])
+                cheapest_catering_cost = max(details.guests * cheapest_pack["cost_per_person"], cheapest_pack["min_total_cost"])
+                catering_min = 0 if details.avoid_catering else cheapest_catering_cost
+                total_minimum = 5000 + catering_min
+                
+                if choice_idx == 0:
+                    ctx.state["details"]["budget"] = int(total_minimum)
+                    ctx.state["persisted_details"]["budget"] = int(total_minimum)
+                    yield Event(
+                        output=types.Content(parts=[types.Part.from_text(text=f"Increasing budget to Rs {total_minimum:.0f}")]),
+                        route="replan",
+                        state={
+                            "attempts": 0,
+                            "reviewer_feedback": None,
+                            "unsolvable": False,
+                            "replan_count": replan_count + 1,
+                        }
+                    )
+                    return
+                elif choice_idx == 1:
+                    # Find maximum feasible guests within current budget
+                    reduced_guests = 1
+                    for g in range(details.guests, 0, -1):
+                        cost = 5000 + (0 if details.avoid_catering else max(g * cheapest_pack["cost_per_person"], cheapest_pack["min_total_cost"]))
+                        if cost <= details.budget:
+                            reduced_guests = g
+                            break
+                    ctx.state["details"]["guests"] = reduced_guests
+                    ctx.state["persisted_details"]["guests"] = reduced_guests
+                    yield Event(
+                        output=types.Content(parts=[types.Part.from_text(text=f"Reducing guests to {reduced_guests}")]),
+                        route="replan",
+                        state={
+                            "attempts": 0,
+                            "reviewer_feedback": None,
+                            "unsolvable": False,
+                            "replan_count": replan_count + 1,
+                        }
+                    )
+                    return
+                else:
+                    yield Event(
+                        output=types.Content(parts=[types.Part.from_text(text="Proceeding with budget overrun override")]),
+                        route="replan",
+                        state={
+                            "attempts": 0,
+                            "reviewer_feedback": None,
+                            "unsolvable": False,
+                            "approve_budget_overrun": True,
+                            "replan_count": replan_count + 1,
+                        }
+                    )
+                    return
+
             yield Event(
                 output=types.Content(parts=[types.Part.from_text(text=user_query)]),
                 route="replan",
@@ -438,6 +505,7 @@ async def approval_node(ctx: Context, node_input: RecommendationPlan):
                 }
             )
             return
+
 
         # 3. Final approval response
         if approve_id in ctx.resume_inputs:
