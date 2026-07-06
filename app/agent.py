@@ -507,11 +507,18 @@ async def approval_node(ctx: Context, node_input: RecommendationPlan):
             return
 
 
-        # 3. Final approval response
         if approve_id in ctx.resume_inputs:
             approved = ctx.resume_inputs[approve_id]
-            val = approved.get("approved") if isinstance(approved, dict) else approved
+            if isinstance(approved, dict):
+                val = approved.get("query")
+                if val is None:
+                    val = approved.get("approved")
+                if val is None:
+                    val = approved.get(approve_id)
+            else:
+                val = approved
             approved_val = str(val).lower() in ["yes", "true", "y", "approve", "confirm"] if not isinstance(val, bool) else val
+
 
             if approved_val:
                 details = EventDetails(**ctx.state["details"])
