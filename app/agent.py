@@ -218,8 +218,11 @@ def check_what_if_node(ctx: Context, node_input: EventDetails) -> Event:
 # Node 4: Budget Optimization
 @node
 def budget_optimization_node(ctx: Context, node_input: EventDetails) -> BudgetBreakdown:
+    if isinstance(node_input, dict):
+        node_input = EventDetails(**node_input)
     budget_bd = BudgetOptimizer.execute(node_input)
     ctx.state["budget_breakdown"] = budget_bd.model_dump()
+
     ctx.state["unsolvable"] = not budget_bd.is_optimized
     
     # Print budget proposal for visibility
@@ -231,12 +234,16 @@ def budget_optimization_node(ctx: Context, node_input: EventDetails) -> BudgetBr
 # Worker Nodes (Concurrently check budgets against catalog.json)
 @node
 def venue_node(ctx: Context, node_input: BudgetBreakdown) -> VenueRecommendation:
+    if isinstance(node_input, dict):
+        node_input = BudgetBreakdown(**node_input)
     details = EventDetails(**ctx.state["details"])
     venue_budget = node_input.breakdown.get("Venue", 0.0)
     return VenueRecommender.execute(details, venue_budget)
 
 @node
 def catering_node(ctx: Context, node_input: BudgetBreakdown) -> VendorRecommendation:
+    if isinstance(node_input, dict):
+        node_input = BudgetBreakdown(**node_input)
     details = EventDetails(**ctx.state["details"])
     catering_budget = node_input.breakdown.get("Catering", 0.0)
     recs = VendorRecommender.execute(details, catering_budget, 0.0)
@@ -244,10 +251,13 @@ def catering_node(ctx: Context, node_input: BudgetBreakdown) -> VendorRecommenda
 
 @node
 def decor_node(ctx: Context, node_input: BudgetBreakdown) -> VendorRecommendation:
+    if isinstance(node_input, dict):
+        node_input = BudgetBreakdown(**node_input)
     details = EventDetails(**ctx.state["details"])
     decor_budget = node_input.breakdown.get("Decor", 0.0)
     recs = VendorRecommender.execute(details, 0.0, decor_budget)
     return next((r for r in recs if r.vendor_type == "decor"), None)
+
 
 join_node = JoinNode(name="merge_bookings")
 
@@ -256,9 +266,10 @@ join_node = JoinNode(name="merge_bookings")
 def reviewer_node(ctx: Context, node_input: dict) -> Event:
     details = EventDetails(**ctx.state["details"])
     
-    venue = node_input["venue_node"]
-    catering = node_input["catering_node"]
-    decor = node_input["decor_node"]
+    venue = VenueRecommendation(**node_input["venue_node"]) if isinstance(node_input["venue_node"], dict) else node_input["venue_node"]
+    catering = VendorRecommendation(**node_input["catering_node"]) if isinstance(node_input["catering_node"], dict) else node_input["catering_node"]
+    decor = VendorRecommendation(**node_input["decor_node"]) if isinstance(node_input["decor_node"], dict) else node_input["decor_node"]
+
     
     actual_cost = venue.cost + catering.cost + decor.cost
     
@@ -340,7 +351,10 @@ def what_if_planning_node(ctx: Context, node_input: EventDetails) -> Event:
 # Node I: HITL Approval Node (Pauses and yields RequestInput if success)
 @node(rerun_on_resume=True)
 async def approval_node(ctx: Context, node_input: RecommendationPlan):
+    if isinstance(node_input, dict):
+        node_input = RecommendationPlan(**node_input)
     unsolvable = ctx.state.get("unsolvable", False)
+
     replan_count = ctx.state.get("replan_count", 0)
 
     replan_id = f"replan_event_{replan_count}"
