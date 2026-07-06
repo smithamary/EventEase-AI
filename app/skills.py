@@ -513,15 +513,16 @@ class PlanEvaluator:
         # 3. Preference Match
         pref_score = 1.0
         # Check if preferences are mentioned in venue/vendor names
-        if details.preferences:
+        preferences = getattr(details, "preferences", [])
+        if preferences:
             matched = 0
             flat_text = (plan.venue.name if plan.venue else "").lower()
             flat_text += " " + " ".join(v.name for v in plan.vendors).lower()
-            for pref in details.preferences:
+            for pref in preferences:
                 if pref.lower() in flat_text:
                     matched += 1
-            pref_score = matched / len(details.preferences)
-            notes.append(f"Preferences: matched {matched} of {len(details.preferences)} items.")
+            pref_score = matched / len(preferences)
+            notes.append(f"Preferences: matched {matched} of {len(preferences)} items.")
         else:
             notes.append("No preferences specified. Defaulting match score to 1.0.")
 
